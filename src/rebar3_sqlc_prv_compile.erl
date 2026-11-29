@@ -28,14 +28,12 @@ init(State) ->
 
 -spec do(rebar_state:t()) -> {ok, rebar_state:t()} | {error, string()}.
 do(State) ->
-    rebar_api:warn("Running sqlc...", []),
+    rebar_api:info("Running sqlc...", []),
     Apps = case rebar_state:current_app(State) of
         undefined -> rebar_state:project_apps(State);
         App -> [App]
     end,
-    {ok, lists:foldl(fun (App, StateAcc) ->
-        compile_app(App, StateAcc)
-    end, State, Apps)}.
+    {ok, lists:foldl(fun compile_app/2, State, Apps)}.
 
 
 compile_app(App, State) ->
@@ -50,25 +48,28 @@ compile_app(App, State) ->
     State.
 
 
+%% The module is generated next to its SQL module. `rebar_base_compiler` gives
+%% a target at the top of the source directory, even for a SQL module in a
+%% subdirectory.
 compile(Source, _Target, Options) ->
     Target = filename:rootname(Source) ++ ".erl",
     rebar_api:debug("Compiling sqlc: ~s to ~s", [Source, Target]),
     case sqlc:file(Source) of
         {ok, Module} ->
-            case rebar_file_utils:write_file_if_contents_differ(Target, sqlc_module:to_erl(Module), utf8) of
+            case rebar_file_utils:write_file_if_contents_differ(Target, sqlc:to_erl(Module), utf8) of
                 ok ->
                     rebar_base_compiler:ok_tuple(Source, []);
                 {error, Error} ->
                     rebar_base_compiler:error_tuple(Source, [{Target, [{file, Error}]}], [], Options)
             end;
-        {error, #{line := Line} = Error} ->
-            rebar_base_compiler:error_tuple(Source, [{Source, [{Line, ?MODULE, Error}]}], [], Options);
+        {error, #{line := Line, column := Column} = Error} ->
+            rebar_base_compiler:error_tuple(Source, [{Source, [{{Line, Column}, ?MODULE, Error}]}], [], Options);
         {error, Error} ->
             rebar_base_compiler:error_tuple(Source, [{Source, [{?MODULE, Error}]}], [], Options)
     end.
 
 
--spec format_error(any()) -> iolist().
+-spec format_error(dynamic()) -> iolist().
 format_error(#{message := Message}) ->
     Message;
 format_error(Reason) ->

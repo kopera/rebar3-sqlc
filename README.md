@@ -1,6 +1,8 @@
 # rebar3_sqlc
 
-rebar3 plugin for compiling .sql SQL modules to Erlang modules.
+rebar3 plugin for compiling .sql SQL modules to Erlang modules, using [sqlc](https://hex.pm/packages/sqlc).
+
+Requires Erlang/OTP 27 or later.
 
 ## Use
 
@@ -11,23 +13,21 @@ Add the plugin to your rebar3 config:
 
     {provider_hooks, [
         {pre, [
-            {compile, {sqlc, compile}},
-            {clean, {sqlc, clean}}
+            {compile, {sqlc, compile}}
         ]}
     ]}.
 ```
 
-Then create your SQL module file inside your project's src/ directory, for example as `src/my_app_queries.sql`
+Then create your SQL module file inside your project's src/ directory, for example as `src/my_app_queries.sql`:
 
 ```sql
-
-query user_by_id(:id uuid) returns user as
+query user_by_id(:id uuid) as
   select user_id as id, name, avatar_url, registered_at
   from user
   where user_id = :id;
 
 
-mutation update_user(:id uuid, :updates jsonb) returns user as
+mutation update_user(:id uuid, :updates jsonb) as
   update user
     set
       name = case when :updates ? 'name' then :updates ->> 'name' else user.name end,
@@ -36,57 +36,61 @@ mutation update_user(:id uuid, :updates jsonb) returns user as
     returning user_id AS id, name, avatar_url, registered_at;
 ```
 
-The SQL module above would produce an erlang module with 2 functions:
+See the [sqlc documentation](https://sqlc.hexdocs.pm/sqlc.html#module-definitions) for the syntax of SQL modules.
+
+The SQL module above produces `src/my_app_queries.erl`, next to it, with a function and its spec for each
+definition:
 
 ```erlang
-%% @private
 -module(my_app_queries).
--export([
-    user_by_id/1,
-    update_user/1
-]).
+
+-moduledoc(false).
+
+-export([user_by_id/1, update_user/1]).
+
+-export_type([request/0]).
+
+-type request() :: #{name := {my_app_queries, atom()}, type := query | mutation,
+                     statement :=
+                         [unicode:unicode_binary() |
+                          {parameter,
+                           #{key := {my_app_queries, atom(), atom()}, value := term(),
+                             type := unicode:unicode_binary()}}]}.
+
+-spec user_by_id(#{id := term()}) -> request().
 
 user_by_id(#{id := Id}) ->
-    #{
-        type => query,
-        name => {my_app_queries, user_by_id},
-        statement => [
-            <<
-            "select user_id as id, name, avatar_url, registered_at\n",
-            "  from user\n",
-            "  where user_id = "
-            >>, {parameter, #{key => {my_app_queries, user_by_id, id}, value => Id, type => <<"uuid">>}}
-        ]
-    }.
+    #{name => {my_app_queries, user_by_id}, type => query,
+      statement =>
+          [<<"select user_id as id, name, avatar_url, registered_at\nfrom "
+             "user\nwhere user_id = "/utf8>>,
+           {parameter,
+            #{key => {my_app_queries, user_by_id, id}, value => Id, type => <<"uuid">>}}]}.
+
+-spec update_user(#{id := term(), updates := term()}) -> request().
 
 update_user(#{id := Id, updates := Updates}) ->
-    #{
-        type => mutation,
-        name => {my_app_queries, update_user},
-        statement => [
-            <<"update user\n  set\n    name = case "
-             "when ">>,
+    #{name => {my_app_queries, update_user}, type => mutation,
+      statement =>
+          [<<"update user\n  set\n    name = case when "/utf8>>,
            {parameter,
             #{key => {my_app_queries, update_user, updates}, value => Updates,
               type => <<"jsonb">>}},
-           <<" ? 'name' then ">>,
+           <<" ? 'name' then "/utf8>>,
            {parameter,
             #{key => {my_app_queries, update_user, updates}, value => Updates,
               type => <<"jsonb">>}},
-           <<" ->> 'name' else user.name end,\n    avatar_url = case when ">>,
+           <<" ->> 'name' else user.name end,\n    avatar_url = case "
+             "when "/utf8>>,
            {parameter,
             #{key => {my_app_queries, update_user, updates}, value => Updates,
               type => <<"jsonb">>}},
-           <<" ? 'avatarUrl' then ">>,
+           <<" ? 'avatarUrl' then "/utf8>>,
            {parameter,
             #{key => {my_app_queries, update_user, updates}, value => Updates,
               type => <<"jsonb">>}},
-           <<" ->> 'avatarUrl' else user.avatar_url ">>,
-             "end\n  where user_id = ">>,
+           <<" ->> 'avatarUrl' else user.avatar_url end\n  where user_id = "/utf8>>,
            {parameter,
-            #{key => {my_app_queries, update_user, id}, value => Id,
-              type => <<"uuid">>}},
-           <<"\n  returning user_id AS id, name, avatar_url, registered_at">>
-        ]
-    }.
+            #{key => {my_app_queries, update_user, id}, value => Id, type => <<"uuid">>}},
+           <<"\n  returning user_id AS id, name, avatar_url, registered_at"/utf8>>]}.
 ```
