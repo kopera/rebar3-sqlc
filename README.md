@@ -13,10 +13,13 @@ Add the plugin to your rebar3 config:
 
     {provider_hooks, [
         {pre, [
-            {compile, {sqlc, compile}}
+            {compile, {sqlc, compile}},
+            {clean, {sqlc, clean}}
         ]}
     ]}.
 ```
+
+`rebar3 compile` then generates an Erlang module next to each SQL module, and `rebar3 clean` deletes it.
 
 Then create your SQL module file inside your project's src/ directory, for example as `src/my_app_queries.sql`:
 
