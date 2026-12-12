@@ -54,16 +54,18 @@ definition:
 
 -export([user_by_id/1, update_user/1]).
 
--export_type([request/0]).
+-export_type([request/0, request/1]).
 
--type request() :: #{name := {my_app_queries, atom()}, type := query | mutation,
-                     statement :=
-                         [unicode:unicode_binary() |
-                          {parameter,
-                           #{key := {my_app_queries, atom(), atom()}, value := term(),
-                             type := unicode:unicode_binary()}}]}.
+-type request() :: request(query | mutation).
 
--spec user_by_id(#{id := term()}) -> request().
+-type request(Type) :: #{name := {my_app_queries, atom()}, type := Type,
+                         statement :=
+                             [unicode:unicode_binary() |
+                              {parameter,
+                               #{key := {my_app_queries, atom(), atom()}, value := term(),
+                                 type := unicode:unicode_binary()}}]}.
+
+-spec user_by_id(#{id := term()}) -> request(query).
 
 user_by_id(#{id := Id}) ->
     #{name => {my_app_queries, user_by_id}, type => query,
@@ -73,7 +75,7 @@ user_by_id(#{id := Id}) ->
            {parameter,
             #{key => {my_app_queries, user_by_id, id}, value => Id, type => <<"uuid">>}}]}.
 
--spec update_user(#{id := term(), updates := term()}) -> request().
+-spec update_user(#{id := term(), updates := term()}) -> request(mutation).
 
 update_user(#{id := Id, updates := Updates}) ->
     #{name => {my_app_queries, update_user}, type => mutation,
